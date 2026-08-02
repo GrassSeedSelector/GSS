@@ -2,7 +2,7 @@
 
 **A Virginia Cooperative Extension grass selection tool for homeowners**
 
-Answer seven quick questions about your site, and get a VCE-adapted grass recommendation, what to look for on the seed bag at the store, and how much to buy.
+Answer a short set of tappable questions about your site, and get a VCE-adapted grass recommendation, what to look for on the seed bag at the store, and how much to buy. For patching or overseeding an existing lawn, the tool first asks what's already growing and then matches the patch to it.
 
 > Built from VCE turfgrass publications. No brands, no ads — just Extension science in a tap-friendly format.
 
@@ -14,7 +14,8 @@ A Virginia homeowner walks into a big-box store, stares at a wall of seed bags, 
 
 **In about two minutes, the tool delivers:**
 
-- 🌾 **A grass recommendation** matched to their region, sunlight, use, and maintenance level — powered by VCE SPES-748 logic
+- 🌾 **A grass recommendation** — for a new lawn, matched to region, sunlight, use, and maintenance level using VCE SPES-748 logic. For patching or overseeding, matched to the existing grass (because warm-season species are not designed to blend with each other, and even cool-season patches look best when matched)
+- 🪡 **Matching existing turf** — for patch and overseed projects, the tool asks "what's already growing?" first. Known species short-circuit straight to a matching recommendation, with adaptation warnings if the existing species doesn't fit the region. "I'm not sure" falls back to the property-based engine with a strong caveat to confirm species via the Master Gardener Help Desk before buying
 - 🛒 **What to look for on the bag** — a brand-free checklist that teaches how to read a real seed analysis tag
 - 📐 **How much to buy** — enter the lawn area, get the pounds. For warm-season seed (bermudagrass, centipedegrass), hulled/unhulled and coated/uncoated toggles adjust the calculation per VCE Agronomy Handbook Part III (SPES-299P) and the UMD pure live seed conversion formula
 - 📅 **When to plant** — species-specific timing windows
@@ -27,21 +28,42 @@ A Virginia homeowner walks into a big-box store, stares at a wall of seed bags, 
 ## 🗺️ How It Works
 
 ```
- ┌──────────────┐
- │  7 questions  │──→ Site, sun, use, look, maintenance, winter color
- └──────┬───────┘
-        ▼
- ┌──────────────┐
- │   Engine     │──→ SPES-748 logic: cool-season vs. warm-season routing
- └──────┬───────┘
-        ▼
+ ┌──────────────────┐
+ │   Project type   │──→ New / Overseed / Patch / Alternative
+ └────────┬─────────┘
+          ▼
+ ┌──────────────────┐
+ │     Region       │──→ One of 5 Virginia regions
+ └────────┬─────────┘
+          ▼
+        ┌─┴─┐
+   New ─┤   ├─ Patch or Overseed
+        ▼   ▼
+ ┌──────────┐     ┌──────────────────┐
+ │ 5 site & │     │ What's already   │
+ │ pref Qs  │     │ growing?         │
+ └────┬─────┘     └────────┬─────────┘
+      │                    ▼
+      │              ┌─────┴─────┐
+      │       Known  │           │ "I'm not sure"
+      │      species ▼           ▼
+      │   ┌──────────┐    ┌──────────┐
+      │   │  Match   │    │ Run site │
+      │   │ existing │    │ engine + │
+      │   │ species  │    │  caveat  │
+      │   └────┬─────┘    └────┬─────┘
+      │        │               │
+      └────────┴───────┬───────┘
+                      ▼
  ┌──────────────────────────────────────────┐
  │  Shopping card                           │
- │  ├─ Recommended grass + why it fits      │
- │  ├─ Property profile (shade, traffic…)   │
+ │  ├─ Recommended grass + why (or match)   │
+ │  ├─ Region/species adaptation warnings   │
+ │  ├─ Property profile                     │
  │  ├─ Bag checklist + sample seed tag      │
  │  ├─ Seed calculator (rate × area)        │
  │  ├─ Planting window                      │
+ │  ├─ Numbered Sources block               │
  │  └─ Next step → Lawn & Garden Calculator │
  └──────────────────────────────────────────┘
 ```
@@ -68,6 +90,25 @@ A Virginia homeowner walks into a big-box store, stares at a wall of seed bags, 
 | **Bermudagrass** | High-traffic, full-sun lawns | Piedmont and Coast | Common types only (hybrids like Tahoma 31, TifTuf, Latitude 36 are sod or sprigs) |
 | **Centipedegrass** | Lowest-input warm-season | Far south only | Yes |
 | **St. Augustinegrass** | Shade-tolerant warm-season | SE coast only | No — sod or plugs |
+
+---
+
+## 🪡 Patching and Overseeding — Match What's There
+
+For patch and overseed projects, the tool's first move after region is to ask what grass is already growing. The reason matters more for warm-season lawns than cool-season ones:
+
+**Warm-season lawns are strict.** VCE SPES-748 treats bermudagrass, zoysiagrass, centipedegrass, and St. Augustinegrass as standalone monoculture lawn types, not as mixture components. They have distinct textures, colors, growth rates, and (especially) nitrogen requirements — mixing two warm-season species in one lawn produces a visually two-toned, culturally incompatible result.
+
+**Cool-season lawns are forgiving.** VCE actively endorses cool-season mixtures (tall fescue with Kentucky bluegrass, fine fescue as the shade-area partner with bluegrass elsewhere). The same species in sun versus shade already looks different — sparser, finer-textured, slower-growing in shade — so the natural sun-to-shade variation absorbs species-level mixing well. Most homeowners can't reliably identify their cool-season species in any case, and that's fine; tall fescue is a safe default for most Virginia cool-season lawns.
+
+When the user identifies the species, the tool short-circuits the site-and-preference questions and recommends matching the existing grass:
+
+- If the existing species is seedable, the calculator and bag checklist tell the user what to look for and how much to buy.
+- If the existing species is St. Augustinegrass (sod or plugs only), the tool routes to sod-and-plug shopping guidance (VCE 418-040).
+- If the existing species is bermudagrass, the tool flags an important caveat: seeded common-type bermudagrass will not match the texture or cold tolerance of hybrid cultivars (Tahoma 31, TifTuf, Latitude 36, Northbridge, Tifway, Iron Cutter). Hybrid bermuda must be matched with sod or sprigs of the same cultivar.
+- If the existing species doesn't fit the region (St. Augustinegrass outside the Coastal Plain, any warm-season in the Mountains, centipede outside the southernmost counties), an adaptation warning suggests confirming the species with the Master Gardener Help Desk.
+
+For users who don't know what's growing, the tool falls back to the property-based engine. The caveat banner above the result differentiates the warm-season case (where Help Desk identification before buying is important) from the cool-season case (where the property-based recommendation is generally safe).
 
 ---
 
@@ -117,6 +158,14 @@ When the user picks "Replacing lawn with a groundcover," the tool skips the gras
 ## 🖨️ Print
 
 The "Print my shopping list" button produces a clean one- to two-page printout: the recommendation card, bag checklist, seed quantity, planting window, and the numbered Sources block — ready to take to the store, with full source attribution preserved.
+
+---
+
+## 📋 Beta Feedback
+
+For the initial rollout to the Virginia Master Gardener community, each result page (grass recommendation and lawn-alternative) includes a "Help us improve this tool" prompt with a link to a 2-minute feedback survey hosted by Virginia Tech. Users who click "No thanks" don't see the prompt again for the rest of their browser session (via `sessionStorage`); a new session brings it back. The prompt does not print — the printout stays focused on the shopping list.
+
+Survey URL: `https://virginiatech.questionpro.com/calculatortool`
 
 ---
 

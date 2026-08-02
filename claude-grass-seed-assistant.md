@@ -78,9 +78,12 @@ Single HTML file — all CSS, JS, HTML inline. Visual identity: VCE-green/earth 
 | `cite(key)` | Inline citation helper — inserts a numbered superscript link and records the source in `citedOrder` |
 | `citeMulti(keys)` | Same, for claims supported by multiple sources; renders each number as its own link |
 | `renderSourcesBlock()` | Builds the Sources block from `citedOrder` at the end of each result; only sources actually cited in this specific recommendation appear |
+| `renderSurveyCTA()`, `dismissSurvey()`, `isSurveyDismissed()` | Beta-deployment feedback prompt appended to both result endpoints. Session-scoped dismissal via `sessionStorage` key `gsa_survey_dismissed`; CTA has `no-print` class so it doesn't appear on printouts. Survey URL: `https://virginiatech.questionpro.com/calculatortool` |
 | `QUESTIONS` | 7 question definitions with options |
 | `REGIONS` | 5 Virginia regions |
-| `recommend(answers)` | Recommendation engine — SPES-748 logic |
+| `recommend(answers)` | Recommendation engine — for patch/overseed with known existing, returns matchExisting; otherwise SPES-748 site-based logic |
+| `matchExisting(speciesKey)` | Returns a matching-mode recommendation for the named existing species, with species-specific "extra" text (hybrid caveat for bermudagrass, sod/plug note for St. Augustinegrass, etc.) |
+| `shouldSkip(stepIndex)` | Question-flow controller: skips the 'existing' question for new lawn and alternative projects; skips site/preference questions when an existing species is known; auto-sets winter='green' in Mountains |
 | `DIAG` | 8 renovation diagnostic entries (VCE 430-520, EMG Chapter 11) |
 | `renderQuestion()` | Renders the current question card |
 | `renderResult()` | Renders the recommendation shopping card; resets `citedOrder` and appends the Sources block at the end |
@@ -93,17 +96,28 @@ Single HTML file — all CSS, JS, HTML inline. Visual identity: VCE-green/earth 
 
 ## Recommendation Engine
 
-### Question Flow (7 questions)
+### Question Flow (variable length)
 
 1. **Project** — new lawn / overseed / patch / lawn alternative (alternative short-circuits to `renderAlternative()`)
 2. **Region** — dropdown, defaults to Southern Piedmont (incl. Chesterfield, Greater Richmond area)
-3. **Sun** — full / part / shade / mixed
-4. **Use** — active / light / low-input
-5. **Look** — showcase / healthy / natural
-6. **Maintenance** — high / moderate / low
-7. **Winter color** — green year-round / dormant OK (auto-skips in Mountains — warm-season not adapted)
+3. **Existing grass** (fires only for `patch` and `overseed`) — tall fescue / tall fescue + KBG / fine fescue / Kentucky bluegrass / bermudagrass / zoysiagrass / centipedegrass / St. Augustinegrass / I'm not sure. Known species short-circuit to result (matching mode). "I'm not sure" continues through the property questions as a fallback.
+4. **Sun** — full / part / shade / mixed (skipped for known-species patch/overseed)
+5. **Use** — active / light / low-input (skipped for known-species patch/overseed)
+6. **Look** — showcase / healthy / natural (skipped for known-species patch/overseed)
+7. **Maintenance** — high / moderate / low (skipped for known-species patch/overseed)
+8. **Winter color** — green year-round / dormant OK (skipped for known-species patch/overseed; also auto-skipped in Mountains, where warm-season is not adapted)
 
-### Engine Logic (SPES-748)
+Total questions asked:
+- New lawn: 7 (1, 2, 4-8; or 6 in Mountains where winter is auto-set)
+- Lawn alternative: 1 (short-circuit)
+- Patch/overseed with known existing: 3 (1, 2, 3)
+- Patch/overseed with "I'm not sure": 8 (or 7 in Mountains)
+
+### Engine Logic
+
+**Matching mode (patch/overseed with known existing).** `matchExisting(speciesKey)` returns a recommendation that matches the existing species directly, with a species-specific `extra` text. For bermuda, the extra text includes the hybrid-vs-common caveat. For St. Augustinegrass, the bag section renders sod-and-plug guidance instead of seed-bag literacy. Region/species adaptation warnings render when the existing species isn't well-adapted to the region (St. Aug outside Coastal Plain, any warm-season in Mountains, centipede outside southernmost Virginia).
+
+**Property engine (SPES-748).**
 
 - **Warm-season gate:** `wantsWarm = (winter === 'dormant') && warmRegion && (sun !== 'shade' || coastal)`
   - Warm regions: Southern Piedmont, Coastal Plain, Northern Piedmont
@@ -272,6 +286,40 @@ Built as a self-contained HTML tool following four decisions:
 
 - **Lawn-alternative path** added (Q1 option "Replacing lawn with a groundcover"). NonEdu rule applied to sourcing; resources box rebuilt with rule-compliant sources.
 - **VNPS approved** under Situation 1 (EMG Handbook Ch. 19 listing). Added to resources box with scope limit (native plant lists and education only, not range/nativity).
+
+### August 1, 2026 — Beta feedback survey CTA
+
+For the initial rollout to the Virginia Master Gardener community, a feedback prompt was added at the end of both result endpoints (grass recommendation card and lawn-alternative groundcover page). The prompt matches the visual pattern used by the sister Lawn & Garden Care Calculator: a pale-green rounded box with a clipboard icon, "Help us improve this tool — take a 2-minute survey to share your feedback," a dark-green "Take Survey →" primary button, and an outlined "No thanks" secondary button.
+
+Placement: between the numbered Sources block and the print / restart action buttons in `renderResult()`, and between the resources note and the print / restart action buttons in `renderAlternative()`. The CTA is not attached to individual resblocks — one prompt per completed user journey.
+
+Behavior:
+- The "Take Survey" button opens `https://virginiatech.questionpro.com/calculatortool` in a new tab (`target="_blank" rel="noopener"`).
+- "No thanks" sets `sessionStorage['gsa_survey_dismissed'] = '1'` and hides the CTA element. `renderSurveyCTA()` checks this key on every render and returns an empty string when set, so the prompt stays hidden for the rest of the browser session. Closing and reopening the tab (new session) brings it back.
+- The CTA carries the `no-print` class so it does not appear in the printed shopping list.
+- `sessionStorage` access is wrapped in `try/catch` so private-browsing modes or storage-blocking browsers still render normally (they just get the CTA on every result, which is the safe fallback).
+
+Uses the existing `--green-soft` and `--green-deep` palette variables; no new colors introduced. New helpers documented in the Key JavaScript Components table: `renderSurveyCTA()`, `dismissSurvey()`, `isSurveyDismissed()`.
+
+### June 28, 2026 — Patch and overseed match existing species
+
+**Bug surfaced:** the patch and overseed paths ran through the same site-and-preference engine as new lawns, which could recommend a different warm-season species than what the homeowner already had (e.g., bermudagrass for a zoysia lawn). This is horticulturally wrong: VCE SPES-748 treats each warm-season grass as a monoculture lawn type — the species have incompatible textures, growth rates, and nitrogen tolerances and do not blend. Cool-season patches were mostly OK by default (most route to tall fescue), but a fine-fescue shade lawn patched with a tall-fescue blend would also mismatch.
+
+**Fix implemented (Option 4 in the design conversation):**
+
+- Added an 'existing' question that fires only for `patch` and `overseed`, immediately after region. Options: tall fescue / tall fescue + KBG / fine fescue / Kentucky bluegrass / bermudagrass / zoysiagrass / centipedegrass / St. Augustinegrass / I'm not sure. Plain species names; identification help in a separate expandable "How do I tell which one I have?" section using SPES-748 descriptions.
+- For known existing species, the tool short-circuits the site-and-preference questions and uses `matchExisting(speciesKey)` to recommend the same grass. The "Why it fits your site" properties block becomes "What to expect from [species]" since the property engine didn't drive the recommendation.
+- Hybrid bermudagrass honesty: when existing = bermuda, the match-mode extra text explicitly notes that seeded common-type bermuda will not match the texture or cold tolerance of hybrid cultivars (Tahoma 31, TifTuf, Latitude 36, Northbridge, Tifway, Iron Cutter) — those must be matched with sod or sprigs.
+- Region/species adaptation warnings: when the existing species isn't well-adapted to the region (St. Augustinegrass outside Coastal Plain, any warm-season in Mountains, centipede outside southernmost Virginia), a terra-toned warning suggests confirming the species with the local Master Gardener Help Desk.
+- "I'm not sure" fallback: the property engine runs as before, but the result leads with a strong caveat banner — match the existing texture and color if the lawn is intact, contact the Master Gardener Help Desk for plant identification before buying seed.
+- Question flow refactor: introduced `shouldSkip(stepIndex)` as a single source of truth for skip logic. `advance()` and `goBack()` both call it in a while-loop. Replaces the previous one-off Mountains-winter skip with a more general mechanism.
+
+**Sourcing in this pass:**
+- Species descriptions in the grass-ID help expander come from SPES-748 (needle-like fine fescue leaves, exceptional zoysia density, light-green centipede with large stolons, bermuda "wiregrass" alias, etc.).
+- Match-mode extras cite SPES-748 for the species-level guidance and SPES-727 for cultivar references (Meyer, Zeon for vegetative zoysia; Zenith for seeded zoysia; the hybrid bermuda cultivar list).
+- Region adaptation warnings cite SPES-748.
+
+**Cool-season prose softening (later in the same day):** After horticultural review, the cool-season match-mode extras and the "I'm not sure" caveat were softened to acknowledge that cool-season grasses are forgiving about mixing (VCE endorses cool-season mixtures explicitly: fine fescue as the shade-area partner with bluegrass elsewhere; tall fescue with KBG; etc.) and that the natural sun-to-shade variation in cool-season lawns absorbs species-level mixing well — the same species in shade is already sparser, finer-textured, and slower-growing than in sun. Most homeowners can't reliably identify their cool-season species and don't need to: tall fescue is a safe default for most Virginia cool-season lawns. The strict-matching framing is retained for warm-season patches, where the species are not designed to coexist and have incompatible cultural requirements. The grass-ID help expander gained a "Can't tell which cool-season grass you have?" line explaining the safe-default approach. No question-flow changes — the existing sun question (in the property-engine fallback) already serves as the filter when a user truly doesn't know.
 
 ### June 27, 2026 — Warm-season seedability, footnote system, and Help Desk Source Guidelines compliance
 
